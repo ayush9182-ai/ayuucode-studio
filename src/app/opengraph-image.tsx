@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "AyuuCode Studio — Websites, 3D Three.js & AI Experiences Starting at ₹99";
+export const alt = "AyuuCode Studio — Websites, 3D Three.js & AI Experiences Starting at INR 99";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -51,7 +51,7 @@ export default function OpenGraphImage() {
             Websites jo sirf dikhti nahi, feel hoti hain.
           </div>
           <div style={{ fontSize: 26, color: "#a1a1aa", lineHeight: 1.4 }}>
-            Interactive Gift Reveals, Portfolio Websites, 3D Three.js Experiences & AI Suites — starting at ₹99.
+            Interactive Gift Reveals, Portfolio Websites, 3D Three.js Experiences & AI Suites — starting at Rs. 99.
           </div>
         </div>
 
@@ -66,7 +66,7 @@ export default function OpenGraphImage() {
             color: "#d4d4d8",
           }}
         >
-          <span>Starts at ₹99 ($3 Global) · 60fps Three.js</span>
+          <span>Starts at Rs. 99 ($3 Global) · 60fps Three.js</span>
           <span style={{ color: "#30d158", fontWeight: 600 }}>New Delhi, India · Worldwide</span>
         </div>
       </div>
