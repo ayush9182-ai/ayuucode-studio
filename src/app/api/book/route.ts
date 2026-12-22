@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 interface BookingRequestBody {
+  stage?: "reserve" | "confirm_payment";
+  bookingId?: string;
+  utrNumber?: string;
   name?: string;
   email?: string;
   whatsapp?: string;
@@ -62,6 +65,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const stage = body.stage === "confirm_payment" ? "confirm_payment" : "reserve";
     const name = String(body.name || "").trim().slice(0, 120);
     const email = String(body.email || "").trim().slice(0, 160);
     const whatsapp = String(body.whatsapp || "").trim().slice(0, 40);
@@ -79,8 +83,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bookingId = generateBookingRef();
+    const web3Key = (process.env.WEB3FORMS_ACCESS_KEY || "").trim();
+    const hasValidWeb3Key = Boolean(
+      web3Key && web3Key !== "your_web3forms_access_key_here"
+    );
+
+    const requestedBookingId = String(body.bookingId || "")
+      .trim()
+      .replace(/[^A-Z0-9-]/gi, "")
+      .slice(0, 24);
+    const bookingId = requestedBookingId || generateBookingRef();
     const createdAt = new Date().toISOString();
+
+    // Stage 1: Generate Booking ID & return pending payment intent WITHOUT firing fake confirmation emails
+    if (stage === "reserve") {
+      return NextResponse.json({
+        ok: true,
+        stage: "payment_pending",
+        bookingId,
+        emailSent: false,
+        jarvisNotified: false,
+        emailConfigured: hasValidWeb3Key,
+        receivedAt: createdAt,
+      });
+    }
+
+    // Stage 2: Require UTR / Payment Reference before emailing or confirming slot
+    const utrNumber = String(body.utrNumber || "")
+      .trim()
+      .replace(/[^a-zA-Z0-9-_]/g, "")
+      .slice(0, 48);
+    if (utrNumber.length < 6) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            region === "IN"
+              ? "Kripya kam se kam 6 digit/letter ka valid UPI UTR / Transaction Reference ID daalein."
+              : "Please enter a valid payment transaction reference ID (min 6 characters).",
+        },
+        { status: 400 }
+      );
+    }
 
     const structuredPayload = {
       booking_id: bookingId,
@@ -93,6 +137,8 @@ export async function POST(req: NextRequest) {
       region,
       estimated_amount: estimatedAmount,
       advance_amount: String(body.advanceAmount || ""),
+      utr_number: utrNumber,
+      payment_status: "ADVANCE_SUBMITTED_VERIFY_UTR",
       timeline_days: Number(body.timelineDays || 6),
       deadline,
       brief,
@@ -100,7 +146,6 @@ export async function POST(req: NextRequest) {
       source: "ayuucode-studio-web",
     };
 
-    const web3Key = (process.env.WEB3FORMS_ACCESS_KEY || "").trim();
     const jarvisWebhook = (process.env.JARVIS_WEBHOOK_URL || "").trim();
     const bridgeSecret = (process.env.JARVIS_BRIDGE_SECRET || "").trim();
 
@@ -109,8 +154,8 @@ export async function POST(req: NextRequest) {
 
     const tasks: Promise<void>[] = [];
 
-    // 1. Guaranteed Web3Forms email backup (works 24/7 even when local PC is off)
-    if (web3Key && web3Key !== "your_web3forms_access_key_here") {
+    // 1. Guaranteed Web3Forms email backup (runs only after UTR / payment reference submitted)
+    if (hasValidWeb3Key) {
       tasks.push(
         (async () => {
           try {
@@ -119,10 +164,13 @@ export async function POST(req: NextRequest) {
               headers: { "Content-Type": "application/json", Accept: "application/json" },
               body: JSON.stringify({
                 access_key: web3Key,
-                subject: `[AyuuCode Studio] New Booking ${bookingId} — ${name} (${estimatedAmount})`,
-                from_name: "AyuuCode Studio Booking Desk",
+                subject: `[AyuuCode Studio] Advance Paid (${bookingId}) — UTR ${utrNumber} — ${name}`,
+                from_name: "AyuuCode Studio Payment Desk",
                 replyto: email,
                 booking_id: bookingId,
+                payment_status: "ADVANCE PAID CLAIMED — VERIFY UTR BEFORE STARTING",
+                utr_transaction_id: utrNumber,
+                advance_amount: String(body.advanceAmount || ""),
                 name,
                 email,
                 whatsapp,
@@ -131,7 +179,7 @@ export async function POST(req: NextRequest) {
                 addons: addons.join(", ") || "None",
                 estimated_budget: estimatedAmount,
                 deadline,
-                message: brief || "No additional notes provided.",
+                message: `UTR/Ref: ${utrNumber} | Advance: ${String(body.advanceAmount || "")}\nBrief: ${brief || "No additional notes provided."}`,
               }),
               signal: AbortSignal.timeout(6000),
             });
@@ -168,18 +216,13 @@ export async function POST(req: NextRequest) {
 
     await Promise.allSettled(tasks);
 
-    const hasValidWeb3Key = Boolean(
-      web3Key && web3Key !== "your_web3forms_access_key_here"
-    );
-
     return NextResponse.json({
       ok: true,
+      stage: "payment_submitted",
       bookingId,
+      utrNumber,
       emailSent,
       jarvisNotified,
-      // Web3Forms free tier blocks server-side Node TLS requests via Cloudflare 403;
-      // pass the public receiver key only when server-side delivery could not complete
-      // so the visitor's real browser can complete delivery reliably.
       clientSubmitKey: !emailSent && hasValidWeb3Key ? web3Key : undefined,
       emailConfigured: hasValidWeb3Key,
       receivedAt: createdAt,

@@ -26,6 +26,7 @@ import {
 } from "@/config/studio";
 import TiltGlassCard from "@/components/TiltGlassCard";
 import StudioConcierge from "@/components/StudioConcierge";
+import UpiQrCard from "@/components/UpiQrCard";
 import type { Hero3DMode } from "@/components/HeroCanvas";
 import type { ShowcaseSceneId } from "@/components/SpatialLabCanvas";
 
@@ -49,8 +50,15 @@ const SpatialLabCanvas = dynamic(() => import("@/components/SpatialLabCanvas"), 
 
 interface BookingConfirmation {
   bookingId: string;
+  paymentStage: "pending" | "submitted";
+  utrNumber: string;
   clientName: string;
+  clientEmail: string;
   clientWhatsapp: string;
+  addonsList: string[];
+  deadlineText: string;
+  briefText: string;
+  advanceInr: number;
   advanceAmountText: string;
   totalAmountText: string;
   serviceTitle: string;
@@ -76,6 +84,9 @@ export default function StudioLandingPage() {
   const [brief, setBrief] = useState("");
   const [companyTrap, setCompanyTrap] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [utrInput, setUtrInput] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
@@ -152,36 +163,109 @@ export default function StudioLandingPage() {
 
     setSubmitting(true);
     try {
+      const addonsLabels = activeAddonsList.map((a) => a.label[region]);
+      const deadlineText = deadline.trim() || `${estimate.totalDays} days target`;
+      const briefText = brief.trim() || "Custom Studio Build";
+
+      // Step 1: Reserve Booking ID in payment-pending state (DO NOT send fake confirmation email before advance payment)
       const res = await fetch("/api/book", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          stage: "reserve",
           name: name.trim(),
           email: email.trim(),
           whatsapp: whatsapp.trim(),
           serviceId: activeService.id,
           serviceTitle: activeService.title[region],
-          addons: activeAddonsList.map((a) => a.label[region]),
+          addons: addonsLabels,
           region,
           estimatedAmount: estimate.formattedTotal,
           estimatedInr: estimate.totalInr,
           estimatedUsd: estimate.totalUsd,
           advanceAmount: estimate.formattedAdvance,
           timelineDays: estimate.totalDays,
-          deadline: deadline.trim() || `${estimate.totalDays} days target`,
-          brief: brief.trim() || "Custom Studio Build",
+          deadline: deadlineText,
+          brief: briefText,
           companyWebsite: companyTrap,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Unable to submit booking right now.");
+        throw new Error(data.error || "Unable to reserve booking slot right now.");
+      }
+
+      setCopiedReceipt(false);
+      setPaymentError("");
+      setUtrInput("");
+      setConfirmation({
+        bookingId: data.bookingId,
+        paymentStage: "pending",
+        utrNumber: "",
+        clientName: name.trim(),
+        clientEmail: email.trim(),
+        clientWhatsapp: whatsapp.trim(),
+        addonsList: addonsLabels,
+        deadlineText,
+        briefText,
+        advanceInr: estimate.advanceInr,
+        advanceAmountText: estimate.formattedAdvance,
+        totalAmountText: estimate.formattedTotal,
+        serviceTitle: activeService.title[region],
+        emailSent: false,
+        jarvisNotified: false,
+        region,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Booking submission failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!confirmation) return;
+    setPaymentError("");
+    const cleanUtr = utrInput.trim().replace(/[^a-zA-Z0-9-_]/g, "");
+    if (cleanUtr.length < 6) {
+      setPaymentError(
+        confirmation.region === "IN"
+          ? "Advance pay karne ke baad kam se kam 6 character ka UPI UTR / Transaction ID daalein."
+          : "Please enter a valid transaction / payment reference ID (min 6 chars)."
+      );
+      return;
+    }
+
+    setConfirmingPayment(true);
+    try {
+      const res = await fetch("/api/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stage: "confirm_payment",
+          bookingId: confirmation.bookingId,
+          utrNumber: cleanUtr,
+          name: confirmation.clientName,
+          email: confirmation.clientEmail,
+          whatsapp: confirmation.clientWhatsapp,
+          serviceTitle: confirmation.serviceTitle,
+          addons: confirmation.addonsList,
+          region: confirmation.region,
+          estimatedAmount: confirmation.totalAmountText,
+          advanceAmount: confirmation.advanceAmountText,
+          deadline: confirmation.deadlineText,
+          brief: confirmation.briefText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Unable to submit payment confirmation.");
       }
 
       let finalEmailSent = Boolean(data.emailSent);
       let emailWarning = "";
 
-      // Browser-side Web3Forms submission fallback when Cloudflare blocks server-side Node fetch
       if (!finalEmailSent && data.clientSubmitKey) {
         try {
           const wRes = await fetch("https://api.web3forms.com/submit", {
@@ -192,20 +276,22 @@ export default function StudioLandingPage() {
             },
             body: JSON.stringify({
               access_key: data.clientSubmitKey,
-              subject: `[AyuuCode Studio] New Booking ${data.bookingId} — ${name.trim()} (${estimate.formattedTotal})`,
-              from_name: "AyuuCode Studio Booking Desk",
-              replyto: email.trim(),
-              booking_id: data.bookingId,
-              name: name.trim(),
-              email: email.trim(),
-              whatsapp: whatsapp.trim(),
-              region,
-              service: activeService.title[region],
-              addons: activeAddonsList.map((a) => a.label[region]).join(", ") || "None",
-              estimated_budget: estimate.formattedTotal,
-              advance_amount: estimate.formattedAdvance,
-              deadline: deadline.trim() || `${estimate.totalDays} days target`,
-              message: brief.trim() || "Custom Studio Build",
+              subject: `[AyuuCode Studio] Advance Paid (${confirmation.bookingId}) — UTR ${cleanUtr} — ${confirmation.clientName}`,
+              from_name: "AyuuCode Studio Payment Desk",
+              replyto: confirmation.clientEmail,
+              booking_id: confirmation.bookingId,
+              payment_status: "ADVANCE PAID CLAIMED — VERIFY UTR BEFORE STARTING",
+              utr_transaction_id: cleanUtr,
+              advance_amount: confirmation.advanceAmountText,
+              name: confirmation.clientName,
+              email: confirmation.clientEmail,
+              whatsapp: confirmation.clientWhatsapp,
+              region: confirmation.region,
+              service: confirmation.serviceTitle,
+              addons: confirmation.addonsList.join(", ") || "None",
+              estimated_budget: confirmation.totalAmountText,
+              deadline: confirmation.deadlineText,
+              message: `UTR/Ref: ${cleanUtr} | Advance: ${confirmation.advanceAmountText}\nBrief: ${confirmation.briefText}`,
             }),
           });
           const wData = await wRes.json().catch(() => ({}));
@@ -215,24 +301,19 @@ export default function StudioLandingPage() {
             emailWarning = String(wData?.message || `Email service status ${wRes.status}`);
           }
         } catch {
-          emailWarning = "Network prevented direct email dispatch — please send screenshot on WhatsApp.";
+          emailWarning = "Direct email dispatch failed — please send screenshot on WhatsApp.";
         }
       } else if (!finalEmailSent && !data.emailConfigured) {
         emailWarning = "Web3Forms key not configured yet — please send receipt screenshot on WhatsApp.";
       }
 
-      setCopiedReceipt(false);
       setConfirmation({
-        bookingId: data.bookingId,
-        clientName: name.trim(),
-        clientWhatsapp: whatsapp.trim(),
-        advanceAmountText: estimate.formattedAdvance,
-        totalAmountText: estimate.formattedTotal,
-        serviceTitle: activeService.title[region],
+        ...confirmation,
+        paymentStage: "submitted",
+        utrNumber: cleanUtr,
         emailSent: finalEmailSent,
         emailWarning: emailWarning || undefined,
         jarvisNotified: Boolean(data.jarvisNotified),
-        region,
       });
       setName("");
       setEmail("");
@@ -240,9 +321,9 @@ export default function StudioLandingPage() {
       setBrief("");
       setDeadline("");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Booking submission failed.");
+      setPaymentError(err instanceof Error ? err.message : "Payment confirmation failed.");
     } finally {
-      setSubmitting(false);
+      setConfirmingPayment(false);
     }
   };
 
@@ -902,11 +983,11 @@ export default function StudioLandingPage() {
                   <span>
                     {submitting
                       ? region === "IN"
-                        ? "Booking Submit Ho Rahi Hai..."
-                        : "Securing Your Slot..."
+                        ? "QR Tayyar Ho Raha Hai..."
+                        : "Preparing Advance QR..."
                       : region === "IN"
-                      ? `Confirm Request (${estimate.formattedTotal})`
-                      : `Submit Booking Request (${estimate.formattedTotal})`}
+                      ? `Pay Advance (${estimate.formattedAdvance}) & Book`
+                      : `Proceed to Advance (${estimate.formattedAdvance})`}
                   </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
@@ -971,7 +1052,7 @@ export default function StudioLandingPage() {
         </div>
       </footer>
 
-      {/* Confirmation Modal */}
+      {/* 2-Stage Payment QR & Screenshot Receipt Modal */}
       <AnimatePresence>
         {confirmation && (
           <motion.div
@@ -986,146 +1067,234 @@ export default function StudioLandingPage() {
               exit={{ scale: 0.94, y: 16 }}
               className="apple-glass max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl p-6 sm:p-7"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="h-7 w-7 shrink-0 text-[#30d158]" />
-                  <div>
-                    <div className="font-mono text-[11px] text-[#30d158]">BOOKING CONFIRMED</div>
-                    <h3 className="text-lg font-semibold text-white">{confirmation.bookingId}</h3>
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
-                    confirmation.emailSent
-                      ? "border-[#30d158]/40 bg-[#30d158]/15 text-[#30d158]"
-                      : "border-amber-400/40 bg-amber-400/15 text-amber-300"
-                  }`}
-                >
-                  {confirmation.emailSent ? "EMAIL SENT ✓" : "SCREENSHOT SAVE"}
-                </span>
-              </div>
-
-              {/* Screenshot Notice Banner */}
-              <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#2997ff]/35 bg-[#2997ff]/10 px-3.5 py-3 text-xs leading-relaxed text-[#dbeafe]">
-                <Camera className="mt-0.5 h-4 w-4 shrink-0 text-[#60a5fa]" />
-                <span>
-                  {confirmation.region === "IN"
-                    ? "Iska Screenshot le lo aur WhatsApp par bhej do taaki aapka Booking ID, Mobile No. aur UPI details ke saath slot turant confirm ho jaye!"
-                    : "Please take a Screenshot of this receipt and share it on WhatsApp with your Booking ID to confirm your slot immediately."}
-                </span>
-              </div>
-
-              {/* Screenshot-ready Receipt Card */}
-              <div className="mt-4 space-y-2 rounded-2xl border border-white/15 bg-black/55 p-4 font-mono text-xs text-zinc-200">
-                <div className="flex justify-between gap-2">
-                  <span className="text-zinc-400">Booking ID:</span>
-                  <span className="font-semibold text-white">{confirmation.bookingId}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-zinc-400">Service:</span>
-                  <span className="text-right text-white">{confirmation.serviceTitle}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-zinc-400">Your Mobile:</span>
-                  <span className="text-white">{confirmation.clientWhatsapp}</span>
-                </div>
-                {studioConfig.brand.whatsappNumber && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-zinc-400">Studio WhatsApp:</span>
-                    <span className="text-[#30d158]">+{studioConfig.brand.whatsappNumber.replace(/^\+/, "")}</span>
-                  </div>
-                )}
-                {confirmation.region === "IN" ? (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-zinc-400">UPI ID:</span>
-                    <span className="font-semibold text-[#60a5fa]">
-                      {studioConfig.brand.upiId || "WhatsApp/Email par milega"}
+              {confirmation.paymentStage === "pending" ? (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-mono text-[11px] text-amber-400">STEP 2 OF 2 · PAY ADVANCE</div>
+                      <h3 className="mt-0.5 text-lg font-semibold text-white">{confirmation.bookingId}</h3>
+                    </div>
+                    <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[10px] text-amber-300">
+                      PAYMENT PENDING
                     </span>
                   </div>
-                ) : (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-zinc-400">PayPal:</span>
-                    <span className="font-semibold text-[#60a5fa]">
-                      {studioConfig.brand.paypalLink || "Sent via Email"}
-                    </span>
+
+                  <p className="mt-2.5 text-xs leading-relaxed text-zinc-300">
+                    {confirmation.region === "IN"
+                      ? `Slot lock karne ke liye pehle ${confirmation.advanceAmountText} (${studioConfig.advancePolicy.advancePercent}% advance) scan karke pay karein. Bina payment email/booking confirm nahi hogi.`
+                      : `Send the ${confirmation.advanceAmountText} (${studioConfig.advancePolicy.advancePercent}% advance) below, then enter your transaction reference ID to submit your booking.`}
+                  </p>
+
+                  <div className="mt-4">
+                    <UpiQrCard
+                      region={confirmation.region}
+                      upiId={studioConfig.brand.upiId}
+                      paypalLink={studioConfig.brand.paypalLink}
+                      payeeName={studioConfig.brand.name}
+                      amountInr={confirmation.advanceInr}
+                      amountText={confirmation.advanceAmountText}
+                      bookingId={confirmation.bookingId}
+                    />
                   </div>
-                )}
-                <div className="my-1 border-t border-white/10 pt-2 flex justify-between gap-2">
-                  <span className="text-zinc-400">Total Scope:</span>
-                  <span className="text-white">{confirmation.totalAmountText}</span>
-                </div>
-                <div className="flex justify-between gap-2 text-[#30d158]">
-                  <span>Advance ({studioConfig.advancePolicy.advancePercent}%):</span>
-                  <span className="font-semibold">{confirmation.advanceAmountText}</span>
-                </div>
-              </div>
 
-              {confirmation.emailWarning && (
-                <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-                  {confirmation.emailWarning}
-                </div>
-              )}
-
-              {(() => {
-                const waDigits = studioConfig.brand.whatsappNumber.replace(/[^0-9]/g, "");
-                const receiptLines = [
-                  `Hi AyuuCode Studio! Sending my booking screenshot & details:`,
-                  `Booking ID: ${confirmation.bookingId}`,
-                  `Name: ${confirmation.clientName}`,
-                  `Service: ${confirmation.serviceTitle}`,
-                  `Mobile: ${confirmation.clientWhatsapp}`,
-                  `Total: ${confirmation.totalAmountText} (Advance: ${confirmation.advanceAmountText})`,
-                  studioConfig.brand.upiId ? `UPI ID: ${studioConfig.brand.upiId}` : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n");
-                const waHref = waDigits
-                  ? `https://wa.me/${waDigits}?text=${encodeURIComponent(receiptLines)}`
-                  : `https://wa.me/?text=${encodeURIComponent(receiptLines)}`;
-
-                return (
-                  <div className="mt-5 space-y-2.5">
-                    <a
-                      href={waHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3 text-xs font-semibold text-black shadow-[0_0_25px_rgba(37,211,102,0.3)] transition hover:brightness-105"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      <span>
+                  <form onSubmit={handleConfirmPayment} className="mt-4 space-y-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                         {confirmation.region === "IN"
-                          ? "WhatsApp Par Screenshot Bhejo"
-                          : "Send Receipt on WhatsApp"}
-                      </span>
-                    </a>
+                          ? "Payment ke baad UPI UTR / Transaction ID daalein *"
+                          : "Payment Reference / Transaction ID *"}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={utrInput}
+                        onChange={(e) => setUtrInput(e.target.value)}
+                        placeholder={confirmation.region === "IN" ? "e.g. 435812904512" : "e.g. PayPal Txn ID"}
+                        className="w-full rounded-2xl border border-white/15 bg-white/[0.05] px-4 py-2.5 font-mono text-sm text-white placeholder-zinc-500 focus:border-[#30d158] focus:outline-none"
+                      />
+                    </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(receiptLines);
-                            setCopiedReceipt(true);
-                          } catch {
-                            setCopiedReceipt(false);
-                          }
-                        }}
-                        className="flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] py-2.5 text-xs font-medium text-white transition hover:bg-white/10"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>{copiedReceipt ? "Copied ✓" : "Copy Receipt"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmation(null)}
-                        className="rounded-full bg-white py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
-                      >
-                        Done
-                      </button>
+                    {paymentError && (
+                      <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+                        {paymentError}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={confirmingPayment}
+                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#30d158] py-3 text-xs font-semibold text-black shadow-[0_0_25px_rgba(48,209,88,0.3)] transition hover:brightness-105 disabled:opacity-60"
+                    >
+                      <span>
+                        {confirmingPayment
+                          ? confirmation.region === "IN"
+                            ? "Verify & Receipt Ban Rahi Hai..."
+                            : "Submitting Payment Ref..."
+                          : confirmation.region === "IN"
+                          ? "Payment Kar Diya · Receipt & Email Bhejo"
+                          : "I Have Paid · Confirm & Send Receipt"}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmation(null)}
+                      className="w-full rounded-full border border-white/10 bg-white/[0.03] py-2.5 text-xs text-zinc-400 transition hover:text-white"
+                    >
+                      {confirmation.region === "IN" ? "Cancel / Abhi Nahi Karna" : "Cancel"}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle2 className="h-7 w-7 shrink-0 text-[#30d158]" />
+                      <div>
+                        <div className="font-mono text-[11px] text-[#30d158]">PAYMENT SUBMITTED</div>
+                        <h3 className="text-lg font-semibold text-white">{confirmation.bookingId}</h3>
+                      </div>
+                    </div>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
+                        confirmation.emailSent
+                          ? "border-[#30d158]/40 bg-[#30d158]/15 text-[#30d158]"
+                          : "border-amber-400/40 bg-amber-400/15 text-amber-300"
+                      }`}
+                    >
+                      {confirmation.emailSent ? "EMAIL SENT ✓" : "SCREENSHOT SAVE"}
+                    </span>
+                  </div>
+
+                  {/* Screenshot Notice Banner */}
+                  <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#2997ff]/35 bg-[#2997ff]/10 px-3.5 py-3 text-xs leading-relaxed text-[#dbeafe]">
+                    <Camera className="mt-0.5 h-4 w-4 shrink-0 text-[#60a5fa]" />
+                    <span>
+                      {confirmation.region === "IN"
+                        ? "Is receipt ka Screenshot (aur UPI payment screenshot) le lo aur WhatsApp par bhej do taaki UTR verify hote hi slot lock ho jaye!"
+                        : "Take a Screenshot of this receipt & payment confirmation and send it on WhatsApp with your Booking ID to verify."}
+                    </span>
+                  </div>
+
+                  {/* Screenshot-ready Receipt Card */}
+                  <div className="mt-4 space-y-2 rounded-2xl border border-white/15 bg-black/55 p-4 font-mono text-xs text-zinc-200">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-zinc-400">Booking ID:</span>
+                      <span className="font-semibold text-white">{confirmation.bookingId}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-zinc-400">UTR / Ref ID:</span>
+                      <span className="font-semibold text-[#30d158]">{confirmation.utrNumber}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-zinc-400">Service:</span>
+                      <span className="text-right text-white">{confirmation.serviceTitle}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-zinc-400">Your Mobile:</span>
+                      <span className="text-white">{confirmation.clientWhatsapp}</span>
+                    </div>
+                    {studioConfig.brand.whatsappNumber && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-zinc-400">Studio WhatsApp:</span>
+                        <span className="text-[#30d158]">+{studioConfig.brand.whatsappNumber.replace(/^\+/, "")}</span>
+                      </div>
+                    )}
+                    {confirmation.region === "IN" ? (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-zinc-400">UPI ID:</span>
+                        <span className="font-semibold text-[#60a5fa]">
+                          {studioConfig.brand.upiId || "WhatsApp par verified"}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-zinc-400">PayPal:</span>
+                        <span className="font-semibold text-[#60a5fa]">
+                          {studioConfig.brand.paypalLink || "Email Verified"}
+                        </span>
+                      </div>
+                    )}
+                    <div className="my-1 flex justify-between gap-2 border-t border-white/10 pt-2">
+                      <span className="text-zinc-400">Total Scope:</span>
+                      <span className="text-white">{confirmation.totalAmountText}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-[#30d158]">
+                      <span>Advance Paid ({studioConfig.advancePolicy.advancePercent}%):</span>
+                      <span className="font-semibold">{confirmation.advanceAmountText}</span>
                     </div>
                   </div>
-                );
-              })()}
+
+                  {confirmation.emailWarning && (
+                    <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                      {confirmation.emailWarning}
+                    </div>
+                  )}
+
+                  {(() => {
+                    const waDigits = studioConfig.brand.whatsappNumber.replace(/[^0-9]/g, "");
+                    const receiptLines = [
+                      `Hi AyuuCode Studio! Advance payment done, sending screenshot & UTR details:`,
+                      `Booking ID: ${confirmation.bookingId}`,
+                      `UTR / Ref: ${confirmation.utrNumber}`,
+                      `Name: ${confirmation.clientName}`,
+                      `Service: ${confirmation.serviceTitle}`,
+                      `Mobile: ${confirmation.clientWhatsapp}`,
+                      `Advance Paid: ${confirmation.advanceAmountText} / Total: ${confirmation.totalAmountText}`,
+                      studioConfig.brand.upiId ? `UPI ID: ${studioConfig.brand.upiId}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join("\n");
+                    const waHref = waDigits
+                      ? `https://wa.me/${waDigits}?text=${encodeURIComponent(receiptLines)}`
+                      : `https://wa.me/?text=${encodeURIComponent(receiptLines)}`;
+
+                    return (
+                      <div className="mt-5 space-y-2.5">
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3 text-xs font-semibold text-black shadow-[0_0_25px_rgba(37,211,102,0.3)] transition hover:brightness-105"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          <span>
+                            {confirmation.region === "IN"
+                              ? "WhatsApp Par Screenshot Bhejo"
+                              : "Send Screenshot on WhatsApp"}
+                          </span>
+                        </a>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(receiptLines);
+                                setCopiedReceipt(true);
+                              } catch {
+                                setCopiedReceipt(false);
+                              }
+                            }}
+                            className="flex items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] py-2.5 text-xs font-medium text-white transition hover:bg-white/10"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>{copiedReceipt ? "Copied ✓" : "Copy Receipt"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmation(null)}
+                            className="rounded-full bg-white py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+                          >
+                            Done
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}
