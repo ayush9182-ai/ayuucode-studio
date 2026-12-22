@@ -168,11 +168,20 @@ export async function POST(req: NextRequest) {
 
     await Promise.allSettled(tasks);
 
+    const hasValidWeb3Key = Boolean(
+      web3Key && web3Key !== "your_web3forms_access_key_here"
+    );
+
     return NextResponse.json({
       ok: true,
       bookingId,
       emailSent,
       jarvisNotified,
+      // Web3Forms free tier blocks server-side Node TLS requests via Cloudflare 403;
+      // pass the public receiver key only when server-side delivery could not complete
+      // so the visitor's real browser can complete delivery reliably.
+      clientSubmitKey: !emailSent && hasValidWeb3Key ? web3Key : undefined,
+      emailConfigured: hasValidWeb3Key,
       receivedAt: createdAt,
     });
   } catch {
