@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { MessageSquare, Send, Sparkles, X } from "lucide-react";
+import { MessageSquare, Send, X } from "lucide-react";
 import { formatStudioCurrency, RegionCode, studioConfig } from "@/config/studio";
 
 interface ConciergeProps {
@@ -112,7 +112,7 @@ export default function StudioConcierge({ region, onJumpToBooking }: ConciergePr
           >
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#2997ff]" />
+                <img src="/logo-mark.png" alt="" width={18} height={18} className="h-4.5 w-4.5 rounded object-contain" />
                 <span className="text-xs font-semibold tracking-wider text-white">
                   AYUUCODE AI CONCIERGE
                 </span>

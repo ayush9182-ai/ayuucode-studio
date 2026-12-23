@@ -16,7 +16,6 @@ import {
   Lock,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from "lucide-react";
 import {
@@ -265,9 +264,9 @@ export default function StudioLandingPage() {
             <img
               src="/logo-mark.png"
               alt="AyuuCode Studio logo"
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-xl border border-white/20 bg-white object-contain p-0.5 shadow-sm"
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-xl border border-white/15 bg-black object-contain"
             />
             <span>{studioConfig.brand.name}</span>
           </a>
@@ -384,7 +383,7 @@ export default function StudioLandingPage() {
           >
             <div className="apple-glass relative h-full w-full overflow-hidden rounded-[2rem]">
               <div className="pointer-events-none absolute left-5 top-4 z-10 flex items-center gap-2 font-mono text-[10px] tracking-widest text-zinc-400">
-                <Sparkles className="h-3.5 w-3.5 text-[#2997ff]" />
+                <img src="/logo-mark.png" alt="" width={16} height={16} className="h-4 w-4 rounded object-contain" />
                 <span>SPATIAL CORE · DRAG 360° OR SCROLL</span>
               </div>
               <HeroCanvas mode={heroMode} />
@@ -972,8 +971,17 @@ export default function StudioLandingPage() {
       {/* FOOTER */}
       <footer className="relative z-10 border-t border-white/10 py-10 text-xs text-zinc-500">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div>
-            © {new Date().getFullYear()} {studioConfig.brand.name} · {studioConfig.brand.location}
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo-mark.png"
+              alt="AyuuCode Studio"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-lg border border-white/10 bg-black object-contain"
+            />
+            <span>
+              © {new Date().getFullYear()} {studioConfig.brand.name} · {studioConfig.brand.location}
+            </span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 font-mono">
             <a
@@ -1013,11 +1021,20 @@ export default function StudioLandingPage() {
               className="apple-glass max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl p-6 sm:p-7"
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-mono text-[11px] text-amber-400">
-                    REQUEST SAVED · PAY TO LOCK SLOT
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/logo-mark.png"
+                    alt="AyuuCode Studio"
+                    width={36}
+                    height={36}
+                    className="h-9 w-9 rounded-xl border border-white/15 bg-black object-contain"
+                  />
+                  <div>
+                    <div className="font-mono text-[11px] text-amber-400">
+                      REQUEST SAVED · PAY TO LOCK SLOT
+                    </div>
+                    <h3 className="mt-0.5 text-lg font-semibold text-white">{confirmation.bookingId}</h3>
                   </div>
-                  <h3 className="mt-0.5 text-lg font-semibold text-white">{confirmation.bookingId}</h3>
                 </div>
                 <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[10px] text-amber-300">
                   UNPAID REQUEST
