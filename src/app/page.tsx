@@ -260,13 +260,13 @@ export default function StudioLandingPage() {
       {/* Sticky Apple Frosted Navbar */}
       <header className="apple-glass-nav sticky top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-white">
+          <a href="#top" className="flex items-center gap-3 text-sm font-semibold tracking-tight text-white">
             <img
               src="/logo-mark.png"
               alt="AyuuCode Studio logo"
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-xl border border-white/15 bg-black object-contain"
+              width={42}
+              height={42}
+              className="h-10 w-10 rounded-xl border border-white/15 bg-black object-contain"
             />
             <span>{studioConfig.brand.name}</span>
           </a>
@@ -321,11 +321,22 @@ export default function StudioLandingPage() {
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-7 lg:col-span-7"
+            className="space-y-6 lg:col-span-7"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs text-zinc-300">
-              <span className="h-2 w-2 rounded-full bg-[#30d158] shadow-[0_0_10px_#30d158]" />
-              <span>{studioConfig.brand.availabilityBadge[region]}</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="overflow-hidden rounded-2xl border border-white/15 bg-black px-3.5 py-2 shadow-[0_0_30px_rgba(41,151,255,0.16)]">
+                <img
+                  src="/logo-full.png"
+                  alt="AyuuCode Studio"
+                  width={150}
+                  height={110}
+                  className="h-16 w-auto object-contain sm:h-20"
+                />
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs text-zinc-300">
+                <span className="h-2 w-2 rounded-full bg-[#30d158] shadow-[0_0_10px_#30d158]" />
+                <span>{studioConfig.brand.availabilityBadge[region]}</span>
+              </div>
             </div>
 
             <div className="space-y-4">
@@ -971,13 +982,13 @@ export default function StudioLandingPage() {
       {/* FOOTER */}
       <footer className="relative z-10 border-t border-white/10 py-10 text-xs text-zinc-500">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             <img
-              src="/logo-mark.png"
+              src="/logo-full.png"
               alt="AyuuCode Studio"
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-lg border border-white/10 bg-black object-contain"
+              width={88}
+              height={64}
+              className="h-14 w-auto rounded-xl border border-white/10 bg-black p-1 object-contain"
             />
             <span>
               © {new Date().getFullYear()} {studioConfig.brand.name} · {studioConfig.brand.location}
@@ -1021,13 +1032,13 @@ export default function StudioLandingPage() {
               className="apple-glass max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl p-6 sm:p-7"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   <img
-                    src="/logo-mark.png"
+                    src="/logo-full.png"
                     alt="AyuuCode Studio"
-                    width={36}
-                    height={36}
-                    className="h-9 w-9 rounded-xl border border-white/15 bg-black object-contain"
+                    width={64}
+                    height={46}
+                    className="h-11 w-auto rounded-xl border border-white/15 bg-black p-0.5 object-contain"
                   />
                   <div>
                     <div className="font-mono text-[11px] text-amber-400">
