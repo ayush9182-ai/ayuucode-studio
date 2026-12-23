@@ -12,6 +12,8 @@ interface BookingRequestBody {
   estimatedInr?: number;
   estimatedUsd?: number;
   advanceAmount?: string;
+  advanceInr?: number;
+  isDiscountRequest?: boolean;
   timelineDays?: number;
   deadline?: string;
   brief?: string;
@@ -80,7 +82,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bookingId = generateBookingRef();
+    const isDiscountRequest = Boolean(body.isDiscountRequest);
+    const bookingId = isDiscountRequest ? `DSC-${generateBookingRef().slice(4)}` : generateBookingRef();
     const createdAt = new Date().toISOString();
 
     const structuredPayload = {
@@ -94,7 +97,10 @@ export async function POST(req: NextRequest) {
       region,
       estimated_amount: estimatedAmount,
       advance_amount: advanceAmount,
-      payment_status: "UNPAID_REQUEST_AWAITING_WHATSAPP_SCREENSHOT",
+      is_discount_request: isDiscountRequest,
+      payment_status: isDiscountRequest
+        ? "DISCOUNT_REQUEST_AWAITING_BOSS_APPROVAL_AND_SCREENSHOT"
+        : "UNPAID_REQUEST_AWAITING_WHATSAPP_SCREENSHOT",
       timeline_days: Number(body.timelineDays || 3),
       deadline,
       brief,
@@ -124,11 +130,15 @@ export async function POST(req: NextRequest) {
               headers: { "Content-Type": "application/json", Accept: "application/json" },
               body: JSON.stringify({
                 access_key: web3Key,
-                subject: `[AyuuCode Studio] UNPAID Request ${bookingId} — ${name} (${estimatedAmount})`,
+                subject: isDiscountRequest
+                  ? `[AyuuCode DISCOUNT REQUEST] ${bookingId} — ${name} (Agreed Budget ${estimatedAmount} | Adv ${advanceAmount})`
+                  : `[AyuuCode Studio] UNPAID Request ${bookingId} — ${name} (${estimatedAmount})`,
                 from_name: "AyuuCode Studio Slot Requests",
                 replyto: email,
                 booking_id: bookingId,
-                payment_status: "UNPAID REQUEST — Confirm only after client sends real payment screenshot on WhatsApp",
+                payment_status: isDiscountRequest
+                  ? "CUSTOM DISCOUNT REQUEST — Review negotiated budget & confirm after payment screenshot on WhatsApp"
+                  : "UNPAID REQUEST — Confirm only after client sends real payment screenshot on WhatsApp",
                 advance_due: advanceAmount,
                 name,
                 email,
