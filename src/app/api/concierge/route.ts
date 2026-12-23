@@ -86,10 +86,31 @@ ${svcList}
 If someone describes their business, wedding, birthday, gift, or 3D idea, recommend the exact matching package & explain why it fits and guide them smoothly to book.`;
 }
 
+function collectGeminiKeys(): string[] {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_AI_API_KEY,
+    process.env.KEY_CHAT,
+    ...(process.env.GEMINI_FALLBACK_KEYS || "").split(","),
+  ];
+  const out: string[] = [];
+  for (const raw of candidates) {
+    const clean = String(raw || "")
+      .trim()
+      .replace(/^["']|["']$/g, "")
+      .trim();
+    if (clean && clean !== "your_gemini_api_key_here" && !out.includes(clean)) {
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
 async function queryExternalAI(
   messages: Array<{ role: "user" | "assistant"; text: string }>,
   region: RegionCode
-): Promise<{ text: string; source: "jarvis" | "gemini" } | null> {
+): Promise<{ text: string | null; source: "jarvis" | "gemini" | "studio-rule"; debugReason: string }> {
   const sysPrompt = buildStudioSystemPrompt(region);
   const webhookUrl = (process.env.JARVIS_WEBHOOK_URL || "").trim();
   const bridgeSecret = (process.env.JARVIS_BRIDGE_SECRET || "").trim();
@@ -124,7 +145,7 @@ async function queryExternalAI(
       if (res.ok) {
         const data = await res.json();
         if (data?.ok && data?.answer) {
-          return { text: String(data.answer).trim(), source: "jarvis" };
+          return { text: String(data.answer).trim(), source: "jarvis", debugReason: "jarvis_ok" };
         }
       }
     } catch {
@@ -133,14 +154,7 @@ async function queryExternalAI(
   }
 
   // 2. Server-side Gemini API with live multi-key + multi-model failover
-  const geminiKeys = [
-    (process.env.GEMINI_API_KEY || "").trim(),
-    ...(process.env.GEMINI_FALLBACK_KEYS || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
-  ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
-
+  const geminiKeys = collectGeminiKeys();
   const models = [
     (process.env.GEMINI_MODEL || "").trim(),
     "gemini-flash-lite-latest",
@@ -148,43 +162,49 @@ async function queryExternalAI(
     "gemini-flash-latest",
   ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
-  if (geminiKeys.length > 0) {
-    const contents = messages.slice(-8).map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.text }],
-    }));
+  if (geminiKeys.length === 0) {
+    return { text: null, source: "studio-rule", debugReason: "missing_gemini_key_in_env" };
+  }
 
-    for (const modelName of models) {
-      for (const apiKey of geminiKeys.slice(0, 4)) {
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-              modelName
-            )}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: sysPrompt }] },
-                contents,
-                generationConfig: { temperature: 0.48, maxOutputTokens: 280 },
-              }),
-              signal: AbortSignal.timeout(7000),
-            }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) return { text: String(text).trim(), source: "gemini" };
+  const contents = messages.slice(-8).map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.text }],
+  }));
+
+  let lastFail = "unknown_error";
+  for (const modelName of models) {
+    for (const apiKey of geminiKeys.slice(0, 4)) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName
+          )}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysPrompt }] },
+              contents,
+              generationConfig: { temperature: 0.48, maxOutputTokens: 280 },
+            }),
+            signal: AbortSignal.timeout(9500),
           }
-        } catch {
-          // Try next key/model cleanly
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) return { text: String(text).trim(), source: "gemini", debugReason: `ok_${modelName}` };
+          lastFail = `empty_${modelName}`;
+        } else {
+          lastFail = `http_${res.status}_${modelName}`;
         }
+      } catch (err) {
+        lastFail = err instanceof Error && err.name === "TimeoutError" ? `timeout_${modelName}` : `net_${modelName}`;
       }
     }
   }
 
-  return null;
+  return { text: null, source: "studio-rule", debugReason: lastFail };
 }
 
 function buildDomainFallback(query: string, region: RegionCode): string {
@@ -224,6 +244,17 @@ function buildDomainFallback(query: string, region: RegionCode): string {
   return isIn
     ? "Bilkul! AyuuCode Studio par aap Custom Websites (₹499), 3D Three.js Websites (₹999), Interactive Gift Pages (₹99+) aur AI Agents banwa sakte hain. Apni website ki requirement ya budget batayein — main best suggestion de dungi!"
     : "At AyuuCode Studio we build Custom Websites ($9), Three.js 3D Experiences ($25), Interactive Reveals ($3+), and AI Automations. Share your idea or questions!";
+}
+
+export async function GET() {
+  const keys = collectGeminiKeys();
+  const hasJarvis = Boolean((process.env.JARVIS_WEBHOOK_URL || "").trim() && (process.env.JARVIS_BRIDGE_SECRET || "").trim());
+  return NextResponse.json({
+    ok: true,
+    geminiKeyCount: keys.length,
+    jarvisBridgeConfigured: hasJarvis,
+    defaultModel: (process.env.GEMINI_MODEL || "gemini-flash-lite-latest").trim(),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -397,8 +428,9 @@ export async function POST(req: NextRequest) {
     const aiRes = await queryExternalAI(messages, region);
     return NextResponse.json({
       ok: true,
-      answer: aiRes ? aiRes.text : buildDomainFallback(lastUserMsg, region),
-      aiSource: aiRes ? aiRes.source : "studio-rule",
+      answer: aiRes.text || buildDomainFallback(lastUserMsg, region),
+      aiSource: aiRes.source,
+      debugReason: aiRes.debugReason,
       state: prevState,
     });
   } catch {
