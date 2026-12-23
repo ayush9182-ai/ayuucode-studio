@@ -107,6 +107,8 @@ export default function RootLayout({
         name: studioConfig.brand.name,
         alternateName: "Ayyucode Studio",
         url: siteUrl,
+        email: studioConfig.brand.email,
+        sameAs: [studioConfig.brand.instagramUrl],
         founder: {
           "@type": "Person",
           name: studioConfig.brand.founder,

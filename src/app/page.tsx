@@ -262,9 +262,13 @@ export default function StudioLandingPage() {
       <header className="apple-glass-nav sticky top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-white">
-            <span className="flex h-7 w-7 items-center justify-center rounded-xl border border-white/15 bg-white/5 font-mono text-xs text-[#2997ff]">
-              A
-            </span>
+            <img
+              src="/logo-mark.png"
+              alt="AyuuCode Studio logo"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-xl border border-white/20 bg-white object-contain p-0.5 shadow-sm"
+            />
             <span>{studioConfig.brand.name}</span>
           </a>
 
@@ -971,8 +975,22 @@ export default function StudioLandingPage() {
           <div>
             © {new Date().getFullYear()} {studioConfig.brand.name} · {studioConfig.brand.location}
           </div>
-          <div className="flex items-center gap-4 font-mono">
-            <span>{studioConfig.brand.email}</span>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-mono">
+            <a
+              href={`mailto:${studioConfig.brand.email}`}
+              className="transition hover:text-white"
+            >
+              {studioConfig.brand.email}
+            </a>
+            <span>·</span>
+            <a
+              href={studioConfig.brand.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-white"
+            >
+              @{studioConfig.brand.instagramHandle}
+            </a>
             <span>·</span>
             <span>UPI & Global Payments Verified After Slot Confirmation</span>
           </div>
