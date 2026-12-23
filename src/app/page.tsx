@@ -22,10 +22,12 @@ import {
   formatStudioCurrency,
   RegionCode,
   studioConfig,
+  StudioTemplate,
 } from "@/config/studio";
 import TiltGlassCard from "@/components/TiltGlassCard";
 import StudioConcierge from "@/components/StudioConcierge";
 import UpiQrCard from "@/components/UpiQrCard";
+import InteractiveTemplates from "@/components/InteractiveTemplates";
 import type { Hero3DMode } from "@/components/HeroCanvas";
 import type { ShowcaseSceneId } from "@/components/SpatialLabCanvas";
 
@@ -273,6 +275,7 @@ export default function StudioLandingPage() {
 
           <nav className="hidden items-center gap-7 text-xs font-medium text-zinc-400 md:flex">
             <a href="#work" className="transition hover:text-white">Work</a>
+            <a href="#templates" className="transition hover:text-white">Templates</a>
             <a href="#services" className="transition hover:text-white">Services</a>
             <a href="#estimator" className="transition hover:text-white">Estimator</a>
             <a href="#process" className="transition hover:text-white">Process</a>
@@ -555,6 +558,20 @@ export default function StudioLandingPage() {
             })}
           </div>
         </section>
+
+        {/* INTERACTIVE LIVE TEMPLATES SANDBOX */}
+        <InteractiveTemplates
+          region={region}
+          onSelectTemplate={(tpl: StudioTemplate) => {
+            setSelectedServiceId(tpl.serviceId);
+            setBrief((prev) =>
+              prev.trim()
+                ? prev
+                : `Selected template: ${tpl.title}`
+            );
+            scrollToSection("book", tpl.serviceId);
+          }}
+        />
 
         {/* SERVICES & INTERACTIVE TIERS */}
         <section id="services" className="scroll-mt-24 py-16">

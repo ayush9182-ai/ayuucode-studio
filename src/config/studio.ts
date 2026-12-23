@@ -40,6 +40,18 @@ export interface ShowcaseProject {
   summary: LocalizedText;
 }
 
+export interface StudioTemplate {
+  id: "gift-reveal" | "dev-portfolio" | "product-drop" | "ai-desk";
+  serviceId: string;
+  title: string;
+  category: LocalizedText;
+  description: LocalizedText;
+  priceInr: number;
+  priceUsd: number;
+  tag: string;
+  accentHex: string;
+}
+
 export const studioConfig = {
   brand: {
     name: "AyuuCode Studio",
@@ -360,6 +372,65 @@ export const studioConfig = {
       },
     },
   ],
+
+  templates: [
+    {
+      id: "gift-reveal",
+      serviceId: "interactive-story",
+      title: "Midnight Gift & Birthday Reveal",
+      category: { IN: "₹99 Starter Interactive", GLOBAL: "$3 Starter Reveal" },
+      description: {
+        IN: "Recipient ka naam type karo, candle/gift unlock dabao aur interactive celebration live try karo!",
+        GLOBAL: "Type a recipient name, unlock chapters, and test live celebration choreography.",
+      },
+      priceInr: 99,
+      priceUsd: 3,
+      tag: "Most Popular ₹99",
+      accentHex: "#f43f5e",
+    },
+    {
+      id: "dev-portfolio",
+      serviceId: "web-flagship",
+      title: "Obsidian Creator Portfolio",
+      category: { IN: "₹499 Flagship Site", GLOBAL: "$9 Portfolio Web" },
+      description: {
+        IN: "Theme color badlo, project tabs filter karo aur bento layout ka live speed feel karo.",
+        GLOBAL: "Switch live accent palettes, filter Bento projects, and inspect responsive layout.",
+      },
+      priceInr: 499,
+      priceUsd: 9,
+      tag: "Creator Pick",
+      accentHex: "#2997ff",
+    },
+    {
+      id: "product-drop",
+      serviceId: "three-experience",
+      title: "Chronos Spatial Product Drop",
+      category: { IN: "₹999 3D Brand Page", GLOBAL: "$19 3D Showcase" },
+      description: {
+        IN: "Finish select karo, angle ghumao aur clickable product hotspots tap karke specs dekho.",
+        GLOBAL: "Swap metallic finishes, rotate angles, and inspect interactive spec hotspots.",
+      },
+      priceInr: 999,
+      priceUsd: 19,
+      tag: "Spatial UI",
+      accentHex: "#a855f7",
+    },
+    {
+      id: "ai-desk",
+      serviceId: "ai-automation",
+      title: "Pulse AI Lead & Booking Bot",
+      category: { IN: "₹1,499 AI Automation", GLOBAL: "$29 AI Suite" },
+      description: {
+        IN: "Live AI assistant se chat karke dekho kaise smart replies + instant lead routing kaam karti hai.",
+        GLOBAL: "Test interactive AI sales replies and real-time webhook pipeline animations.",
+      },
+      priceInr: 1499,
+      priceUsd: 29,
+      tag: "AI Ready",
+      accentHex: "#30d158",
+    },
+  ] satisfies StudioTemplate[],
 
   faqs: [
     {
